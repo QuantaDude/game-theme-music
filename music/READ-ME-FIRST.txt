@@ -1,0 +1,43 @@
+GAME THEME MUSIC - WHERE DO MY FILES GO?
+=========================================
+
+The music folder the plugin actually reads is created next to Millennium's
+own settings (NOT this folder):
+
+    Linux:   ~/.config/millennium/music
+    Windows: <Millennium install>\music
+
+The easiest way to find it: Steam > Settings > Millennium > Game Theme Music
+> "Open folder".
+
+You do not usually need to put files here by hand - with "Fetch missing
+themes" enabled the plugin downloads a game's menu theme automatically the
+first time you select it (khinsider.com, falling back to yt-dlp/YouTube).
+
+Manual files:
+
+Name each file after the game's Steam AppID, for example:
+
+    72850.mp3     <- The Elder Scrolls V: Skyrim
+    367520.mp3    <- Hollow Knight
+    1245620.mp3   <- Elden Ring
+
+How to find a game's AppID:
+    Open the game's Steam store page and look at the URL:
+    https://store.steampowered.com/app/72850/  ->  the number is 72850
+
+Supported formats (pick ONE file per game, first match wins in this order):
+    .mp3   .ogg   .m4a   .flac   .wav   .opus   .aac   .webm
+
+Optional per-game search override:
+    If auto-fetch picks the wrong soundtrack, create <appid>.txt containing
+    the exact search term (one line), e.g. 57300.txt with:
+        Amnesia The Dark Descent
+
+Re-fetching:
+    Delete <appid>.mp3 - the next time you select the game, the plugin
+    searches again. <appid>.meta.json just records where a file came from.
+
+Tracks are picked up the next time you click the game in your library
+(no restart needed - if you just dropped a file in, click another game and
+then click back).

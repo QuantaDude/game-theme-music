@@ -1,0 +1,18 @@
+{
+  "volume": 0.3,
+  "loop": true,
+  "fades": true,
+  "fadeInMs": 900,
+  "fadeOutMs": 1200,
+  "autoPauseOnLaunch": true,
+  "resumeAfterGame": false,
+  "hotkey": "Ctrl+Alt+M",
+  "debug": false,
+  "autoFetch": true,
+  "fetchFromKhinsider": false,
+  "fetchWithYtdlp": true,
+  "ytdlpCommand": "yt-dlp",
+  "manageTools": true,
+  "ytdlpAutoUpdate": true,
+  "bundleFfmpeg": true
+}

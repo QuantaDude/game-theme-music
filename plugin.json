@@ -1,0 +1,9 @@
+{
+  "$schema": "https://raw.githubusercontent.com/SteamClientHomebrew/Millennium/main/src/system/plugin-schema.json",
+  "name": "game-theme-music",
+  "common_name": "Game Theme Music",
+  "description": "Plays a game's main menu theme while the game is selected in your Steam library.",
+  "version": "1.4.2",
+  "useBackend": true,
+  "backendType": "lua"
+}
