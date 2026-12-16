@@ -75,6 +75,11 @@ mode). It turns that game's theme off or back on, the same setting as *Theme
 music* in the settings panel. It copies the gear button's classes, so it takes
 the look of the active Steam theme.
 
+## Settings layout
+
+The panel switches to a stacked layout when it is under 600 px wide or the
+window is taller than it is wide.
+
 ## Requirements
 
 - **Millennium v3.7.0 or newer** - https://steambrew.app
