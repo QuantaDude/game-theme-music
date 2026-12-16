@@ -287,16 +287,9 @@ Steam Settings > Millennium > Game Theme Music has a *Per-game themes*
 section. Pick a game (leave the field empty for the one selected in your
 library), then:
 
-- **Theme from a link or path** - paste a YouTube or direct audio link and
-  press *Set*: the link is remembered for that game (in the plugin's
-  `games.json`) and downloaded with yt-dlp right away, replacing whatever the
-  game had. Pasting the full path of a file on this PC (for example
-  `/home/you/theme.mp3` or `C:\music\theme.mp3`) copies that file into
-  the music folder at once.
-- **Theme from a file** - pick an audio file with the file browser; it is
-  read in the settings window, sent to the backend and copied into the music
-  folder as `<appid>.<ext>`. If the file picker does not open in your
-  client, paste the file's full path into the link field instead.
+- **Choose theme** - opens a dialog with two options: *YouTube link* (or a
+  direct audio link or file path), downloaded or copied for that game, and
+  *Browse files*, which copies an audio file into the music folder.
 - **Theme music** - turn one game's music off. While it is off, selecting
   that game stays silent: no theme, no auto-fetch, and the note says why.
 - the list under the fields (searchable by name or app id, 5, 10 or 15 per
