@@ -294,7 +294,8 @@ library), then:
   client, paste the file's full path into the link field instead.
 - **Theme music** - turn one game's music off. While it is off, selecting
   that game stays silent: no theme, no auto-fetch, and the note says why.
-- the list under the fields shows every game with a theme or per-game
+- the list under the fields (searchable by name or app id, 5, 10 or 15 per
+  page) shows every game with a theme or per-game
   settings, each with its own on/off checkbox and a *Remove* button (deletes
   its track and its override). It replaces the old plain detected-tracks
   column: same files, plus everything per-game.
