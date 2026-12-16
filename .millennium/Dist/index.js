@@ -113,13 +113,155 @@ function __windowGone(){
 // the player re-asks the backend, so a toggle, an override or an upload is
 // heard at once (used by the panel's per-game section).
 function __kickGame(e){
+__themeAsk.delete(e), __themeOn.has(e) && __askTheme(e);
+"muted" === H && q && q.appId === e && pe();
   try{E.delete(e),ne.delete(e),B.delete(e),G.delete(e)}catch(t){}
   null!=e&&e===Ie&&(Ie=null,Ce())
 }
 // bytes -> base64 for the panel's file upload (chunked, because
 // String.fromCharCode takes a limited number of arguments).
 function __b64enc(e){let t="";for(let n=0;n<e.length;n+=32768)t+=String.fromCharCode.apply(null,e.subarray(n,Math.min(n+32768,e.length)));return btoa(t)}
-function pe(){if(ue(),K){try{K.pause()}catch{}K=null}if(W){try{oe().URL.revokeObjectURL(W)}catch{}W=null}if(z){try{z.source.stop()}catch{}try{z.ctx.close()}catch{}z=null}V=null,q=null}function he(){if(!z||!V)return 0;const e=Math.max(0,z.ctx.currentTime-V.at),t=V.offset+e;return V.duration>0?t%V.duration:t}async function me(e,t){if(!Number.isFinite(e)||e<=0)return;Y=e,X=null,__makeWay();const n=++Q,a=await le(e,()=>n!==Q);if(n!==Q)return void ae("stale load discarded for",e);if(!a)return void __giveUp();await __waitWay(n);if(n!==Q)return void ae("stale hand-over discarded for",e);if("idle"!==H)return void ae("theme not started for",e,"- the player is",H);pe();const r=k(),l=oe();try{const o=new l.Blob([a.bytes],{type:a.mime}),i=l.URL.createObjectURL(o),s=new l.Audio(i);if(s.loop=r.loop,s.volume=0,t&&Number.isFinite(t)&&t>0)try{s.currentTime=t}catch{}return K=s,W=i,q=a,await s.play(),n!==Q?(s.pause&&s.pause(),void ae("stale play discarded for",e)):(H="playing",de(r.volume,r.fades?r.fadeInMs:0),__wasHidden&&__onHidden(),void ae("playing theme via <audio> for",e))}catch(t){const n=t?.name??"";if(ae("<audio> playback failed:",n,t),pe(),"NotAllowedError"===n)return X=e,H="idle",void o("autoplay blocked by the client - the theme will start on your next click or keypress")}try{const o=l.AudioContext||l.webkitAudioContext;if(!o)throw new Error("AudioContext is unavailable in this context");const i=new o,s=await i.decodeAudioData(a.bytes.slice().buffer);if(n!==Q){try{i.close()}catch{}return}const c=i.createBufferSource();c.buffer=s,c.loop=r.loop;const u=i.createGain();u.gain.value=0,c.connect(u),u.connect(i.destination);const d=t&&Number.isFinite(t)&&t>0?t%(s.duration||1):0;c.start(0,d),V={at:i.currentTime,offset:d,duration:s.duration||0};try{await i.resume()}catch{}z={ctx:i,source:c,gain:u},q=a,H="playing",de(r.volume,r.fades?r.fadeInMs:0),ae("playing theme via WebAudio for",e)}catch(t){i("could not play the theme for",e,t),pe(),H="idle"}}function fe(e=!0){Y=null,X=null,++Q,__way=null,__wakeWay(),O&&(clearTimeout(O),O=null),L&&(L.style.opacity="0");const t=k(),n=e&&t.fades?t.fadeOutMs:0;if("idle"===H||!K&&!z)return pe(),void(H="idle");n>0&&se()>0?de(0,n,()=>{pe(),H="idle"}):(pe(),H="idle")}function ye(){return"playing"===H}_(e=>{K&&(K.loop=e.loop),z&&(z.source.loop=e.loop),"playing"===H&&de(e.volume,250)});let ge=null,we=null,be=null,xe=null,ve=null,ke=null,Se=null,Me=null,_e=null,Ie=null,Ne=null;function Fe(e){const t=function(e){const t=e.trim().toLowerCase().split("+").map(e=>e.trim()).filter(Boolean);if(0===t.length)return null;const n={ctrl:!1,alt:!1,shift:!1,meta:!1,key:""};for(const e of t)"ctrl"===e||"control"===e?n.ctrl=!0:"alt"===e?n.alt=!0:"shift"===e?n.shift=!0:"meta"===e||"win"===e||"super"===e||"cmd"===e?n.meta=!0:n.key=e;return n.key?n:null}(k().hotkey);if(!t)return!1;const n=(e.key||"").toLowerCase(),a=e.code||"";return!(n!==t.key&&a!==`Key${t.key.toUpperCase()}`&&a!==`Digit${t.key}`)&&(t.ctrl===(e.ctrlKey||!1)&&t.alt===e.altKey&&t.shift===e.shiftKey&&t.meta===e.metaKey)}function Ae(e){try{const t=window.SteamUIStore,n=t?.RunningApps;if(n&&"function"==typeof n[Symbol.iterator])for(const t of n){const n=Number(t?.appid??t?.m_unAppID??("number"==typeof t?t:0));if(Number.isFinite(n)&&0!==n){if((n<0?n>>>0:n)===e)return!0}}}catch{}try{const t=window.SteamClient?.Apps,n="function"==typeof t?.GetRunningAppIDs?t.GetRunningAppIDs():"function"==typeof t?.GetRunningApps?t.GetRunningApps():null;if(Array.isArray(n))for(const t of n){const n=Number(t?.appid??t?.m_unAppID??("number"==typeof t?t:0));if(Number.isFinite(n)&&0!==n){if((n<0?n>>>0:n)===e)return!0}}}catch{}try{const t=window.appStore?.GetAppOverviewByAppID?.(e);if(t&&4===t.eDisplayStatus)return!0}catch{}return!1}function je(){if(null==Ie)return;const e=k();if(ye()&&e.autoPauseOnLaunch&&Ae(Ie))return o("the selected game is running - auto-pausing the theme"),Ne=Ie,void function(){if("playing"!==H)return;const e=k();J=K?K.currentTime:he(),H="launchPaused";const t=e.fades?e.fadeOutMs:0;if(t>0&&se()>0)de(0,t,()=>{try{K?.pause()}catch{}});else{ce(0);try{K?.pause()}catch{}}ae("auto-paused for launch at",J.toFixed(2),"s")}();var t;Ne!==Ie||ye()||"muted"===H||Ae(Ie)||(e.resumeAfterGame&&(o("game quit and the same game is still selected - resuming theme"),t=Ie,"launchPaused"===H&&q&&q.appId===t&&(K?(H="playing",K.play().then(()=>de(k().volume,k().fades?k().fadeInMs:0)).catch(e=>{i("could not resume after launch",e),H="launchPaused"})):me(t,J))),Ne=null)}async function Ce(){if(__windowGone()&&("playing"===H||"windowHidden"===H))return o("the watched window is gone - fading the theme out"),void fe(!0);if(!Se||!Me)return;const e=function(e,t){if("desktop"===t){try{const e=window.MainWindowBrowserManager?.m_lastLocation?.pathname;if(e){const t=String(e).match(/\/app\/(\d+)/);return t?parseInt(t[1],10):null}}catch{}try{const e=(window.location.hash||"").match(/\/app\/(\d+)/);if(e)return parseInt(e[1],10)}catch{}const t=e.querySelector(".NZMJ6g2iVnFsOOp-lDmIP");if(!t)return null;const n=t.querySelector('a[href*="store.steampowered.com/app/"], a[href*="steamcommunity.com/app/"]');if(n){const e=(n.href||"").match(/\/app\/(\d+)/);if(e)return parseInt(e[1],10)}return null}if(N)return N;const n=A(e,"._3NBxSLAZLbbbnul8KfDFjw._2dzwXkCVAuZGFC-qKgo8XB")||A(e,'img.HNbe3eZf6H7dtJ042x1vM[src*="library_hero"]');if(n)return n;try{const e=window.MainWindowBrowserManager?.m_lastLocation?.pathname;if(e){const t=String(e).match(/\/app\/(\d+)/);if(t)return parseInt(t[1],10)}}catch{}return null}(Se,Me);if(e===Ie)return;if(Ie=e,Ne=null,null==e)return o("selection cleared - stopping theme"),void fe(!0);const t=F(e);__lastGame=e,o("game selected:",e,t?`"${t}"`:"(unknown name)"),await async function(e){if("muted"===H)return Y=e,void ae("staying muted; selected theme is now",e);await me(e)}(e)}function Te(e,t){Le(),Se=e,Me=t,_e=e.defaultView??null,Ie=null,Ne=null,_e&&(U=_e),P(e),__watchVisibility(e),"bigpicture"===t&&(ke=j(),o(ke?"Big Picture route patch installed":"router hook unavailable - using image fallback only")),ge=new MutationObserver(()=>{Ce()}),e.body&&ge.observe(e.body,{childList:!0,subtree:!0}),we=setInterval(()=>{Ce()},1e3),be||(be=setInterval(je,3e3)),xe=e=>{Fe(e)&&(e.preventDefault(),e.stopPropagation(),function(){const e=k();if("playing"===H){if(Z=K?K.currentTime:he(),H="muted",e.fades&&e.fadeOutMs>0&&se()>0)de(0,e.fadeOutMs,()=>{try{K?.pause()}catch{}});else{ce(0);try{K?.pause()}catch{}if(z){try{z.source.stop()}catch{}try{z.ctx.close()}catch{}z=null,V=null}}return o("theme music muted"),!0}if("muted"===H){const t=Y;return null==t||t<=0?(H="idle",!1):(K&&q&&q.appId===t?(H="playing",ce(0),K.play().then(()=>de(e.volume,e.fades?e.fadeInMs:0)).catch(e=>{i("could not unmute",e),H="muted"})):me(t,Z),o("theme music unmuted"),!1)}}())},e.addEventListener("keydown",xe,!0),ve=()=>{!function(){if(null!=X){const e=X;return X=null,o("user interaction detected - starting theme"),void me(e)}z&&"playing"===H&&"suspended"===z.ctx.state&&z.ctx.resume().catch(()=>{})}()},e.addEventListener("pointerdown",ve,!0),o("watching the library for game selection ("+t+")"),Ce(),__toolKick()}function Le(){__unwatchVisibility(),ge&&(ge.disconnect(),ge=null),we&&(clearInterval(we),we=null),be&&(clearInterval(be),be=null),Se&&xe&&(Se.removeEventListener("keydown",xe,!0),xe=null),Se&&ve&&(Se.removeEventListener("pointerdown",ve,!0),ve=null),ke&&(ke(),ke=null),Se&&fe(!1),P(null),Se=null,Me=null,_e=null,Ie=null,Ne=null}const Oe={fontSize:"16px",fontWeight:"bold",textTransform:"uppercase",letterSpacing:"1px"},Pe={fontSize:"11px",color:"#8f98a0",padding:"4px 0 8px",borderBottom:"1px solid rgba(255,255,255,0.1)"},$e={width:"60px",padding:"4px 8px"};function De(e){const t=F(e.app_id);return t?`${t} (${e.app_id})`:`App ${e.app_id}`}const __TOOL_WORDS={downloaded:"downloaded",updated:"updated","up-to-date":"checked - up to date",failed:"update failed","needs-http":"downloaded through Millennium's http module"},__toolNoteStyle={fontSize:"12px",color:"#8f98a0",padding:"4px 0 8px",borderBottom:"1px solid rgba(255,255,255,0.1)"};
+function pe(){if(ue(),K){try{K.pause()}catch{}K=null}if(W){try{oe().URL.revokeObjectURL(W)}catch{}W=null}if(z){try{z.source.stop()}catch{}try{z.ctx.close()}catch{}z=null}V=null,q=null}function he(){if(!z||!V)return 0;const e=Math.max(0,z.ctx.currentTime-V.at),t=V.offset+e;return V.duration>0?t%V.duration:t}async function me(e,t){if(!Number.isFinite(e)||e<=0)return;Y=e,X=null,__makeWay();const n=++Q,a=await le(e,()=>n!==Q);if(n!==Q)return void ae("stale load discarded for",e);if(!a)return void __giveUp();await __waitWay(n);if(n!==Q)return void ae("stale hand-over discarded for",e);if("idle"!==H)return void ae("theme not started for",e,"- the player is",H);pe();const r=k(),l=oe();try{const o=new l.Blob([a.bytes],{type:a.mime}),i=l.URL.createObjectURL(o),s=new l.Audio(i);if(s.loop=r.loop,s.volume=0,t&&Number.isFinite(t)&&t>0)try{s.currentTime=t}catch{}return K=s,W=i,q=a,await s.play(),n!==Q?(s.pause&&s.pause(),void ae("stale play discarded for",e)):(H="playing",de(r.volume,r.fades?r.fadeInMs:0),__wasHidden&&__onHidden(),void ae("playing theme via <audio> for",e))}catch(t){const n=t?.name??"";if(ae("<audio> playback failed:",n,t),pe(),"NotAllowedError"===n)return X=e,H="idle",void o("autoplay blocked by the client - the theme will start on your next click or keypress")}try{const o=l.AudioContext||l.webkitAudioContext;if(!o)throw new Error("AudioContext is unavailable in this context");const i=new o,s=await i.decodeAudioData(a.bytes.slice().buffer);if(n!==Q){try{i.close()}catch{}return}const c=i.createBufferSource();c.buffer=s,c.loop=r.loop;const u=i.createGain();u.gain.value=0,c.connect(u),u.connect(i.destination);const d=t&&Number.isFinite(t)&&t>0?t%(s.duration||1):0;c.start(0,d),V={at:i.currentTime,offset:d,duration:s.duration||0};try{await i.resume()}catch{}z={ctx:i,source:c,gain:u},q=a,H="playing",de(r.volume,r.fades?r.fadeInMs:0),ae("playing theme via WebAudio for",e)}catch(t){i("could not play the theme for",e,t),pe(),H="idle"}}function fe(e=!0){Y=null,X=null,++Q,__way=null,__wakeWay(),O&&(clearTimeout(O),O=null),L&&(L.style.opacity="0");const t=k(),n=e&&t.fades?t.fadeOutMs:0;if("idle"===H||!K&&!z)return pe(),void(H="idle");n>0&&se()>0?de(0,n,()=>{pe(),H="idle"}):(pe(),H="idle")}function ye(){return"playing"===H}_(e=>{K&&(K.loop=e.loop),z&&(z.source.loop=e.loop),"playing"===H&&de(e.volume,250)});let ge=null,we=null,be=null,xe=null,ve=null,ke=null,Se=null,Me=null,_e=null,Ie=null,Ne=null;function Fe(e){const t=function(e){const t=e.trim().toLowerCase().split("+").map(e=>e.trim()).filter(Boolean);if(0===t.length)return null;const n={ctrl:!1,alt:!1,shift:!1,meta:!1,key:""};for(const e of t)"ctrl"===e||"control"===e?n.ctrl=!0:"alt"===e?n.alt=!0:"shift"===e?n.shift=!0:"meta"===e||"win"===e||"super"===e||"cmd"===e?n.meta=!0:n.key=e;return n.key?n:null}(k().hotkey);if(!t)return!1;const n=(e.key||"").toLowerCase(),a=e.code||"";return!(n!==t.key&&a!==`Key${t.key.toUpperCase()}`&&a!==`Digit${t.key}`)&&(t.ctrl===(e.ctrlKey||!1)&&t.alt===e.altKey&&t.shift===e.shiftKey&&t.meta===e.metaKey)}function Ae(e){try{const t=window.SteamUIStore,n=t?.RunningApps;if(n&&"function"==typeof n[Symbol.iterator])for(const t of n){const n=Number(t?.appid??t?.m_unAppID??("number"==typeof t?t:0));if(Number.isFinite(n)&&0!==n){if((n<0?n>>>0:n)===e)return!0}}}catch{}try{const t=window.SteamClient?.Apps,n="function"==typeof t?.GetRunningAppIDs?t.GetRunningAppIDs():"function"==typeof t?.GetRunningApps?t.GetRunningApps():null;if(Array.isArray(n))for(const t of n){const n=Number(t?.appid??t?.m_unAppID??("number"==typeof t?t:0));if(Number.isFinite(n)&&0!==n){if((n<0?n>>>0:n)===e)return!0}}}catch{}try{const t=window.appStore?.GetAppOverviewByAppID?.(e);if(t&&4===t.eDisplayStatus)return!0}catch{}return!1}function je(){if(null==Ie)return;const e=k();if(ye()&&e.autoPauseOnLaunch&&Ae(Ie))return o("the selected game is running - auto-pausing the theme"),Ne=Ie,void function(){if("playing"!==H)return;const e=k();J=K?K.currentTime:he(),H="launchPaused";const t=e.fades?e.fadeOutMs:0;if(t>0&&se()>0)de(0,t,()=>{try{K?.pause()}catch{}});else{ce(0);try{K?.pause()}catch{}}ae("auto-paused for launch at",J.toFixed(2),"s")}();var t;Ne!==Ie||ye()||"muted"===H||Ae(Ie)||(e.resumeAfterGame&&(o("game quit and the same game is still selected - resuming theme"),t=Ie,"launchPaused"===H&&q&&q.appId===t&&(K?(H="playing",K.play().then(()=>de(k().volume,k().fades?k().fadeInMs:0)).catch(e=>{i("could not resume after launch",e),H="launchPaused"})):me(t,J))),Ne=null)}async function Ce(){if(__windowGone()&&("playing"===H||"windowHidden"===H))return o("the watched window is gone - fading the theme out"),void fe(!0);if(!Se||!Me)return;const e=function(e,t){if("desktop"===t){try{const e=window.MainWindowBrowserManager?.m_lastLocation?.pathname;if(e){const t=String(e).match(/\/app\/(\d+)/);return t?parseInt(t[1],10):null}}catch{}try{const e=(window.location.hash||"").match(/\/app\/(\d+)/);if(e)return parseInt(e[1],10)}catch{}const t=e.querySelector(".NZMJ6g2iVnFsOOp-lDmIP");if(!t)return null;const n=t.querySelector('a[href*="store.steampowered.com/app/"], a[href*="steamcommunity.com/app/"]');if(n){const e=(n.href||"").match(/\/app\/(\d+)/);if(e)return parseInt(e[1],10)}return null}if(N)return N;const n=A(e,"._3NBxSLAZLbbbnul8KfDFjw._2dzwXkCVAuZGFC-qKgo8XB")||A(e,'img.HNbe3eZf6H7dtJ042x1vM[src*="library_hero"]');if(n)return n;try{const e=window.MainWindowBrowserManager?.m_lastLocation?.pathname;if(e){const t=String(e).match(/\/app\/(\d+)/);if(t)return parseInt(t[1],10)}}catch{}return null}(Se,Me);if(e===Ie)return;if(Ie=e,Ne=null,null==e)return o("selection cleared - stopping theme"),void fe(!0);const t=F(e);__lastGame=e,o("game selected:",e,t?`"${t}"`:"(unknown name)"),await async function(e){if("muted"===H)return Y=e,void ae("staying muted; selected theme is now",e);await me(e)}(e)}// v1.7.0: theme music toggle in the game page's Play bar. A plain DOM button
+// placed beside the gear and wearing the gear's own classes, so whatever theme
+// styles the gear styles it too.
+const __themeOn = new Map(), // app id -> enabled
+  __themeAsk = new Map(), // app id -> time of the last state request
+  __themeSaving = new Set();
+let __noBarSince = 0;
+// Steam's hashed class names change between client builds: ask Millennium for
+// the current map and keep the known hashes as a fallback.
+function __barClasses() {
+  let m;
+  try {
+    m = a.playSectionClasses || a.findClassModule?.((e) => e.PlayBarDetailLabel);
+  } catch {}
+  const sel = (...n) => [...new Set(n.filter(Boolean))].map((e) => "." + e).join(",");
+  return {
+    box: sel(m?.AppButtonsContainer, "lO1IF132jJ1gc9yz2HYvV"),
+    button: sel(m?.MenuButton, "_3qDWQGB0rtwM3qpXTb11Q-"),
+    active: m?.MenuActive,
+  };
+}
+// The watched document plus any desktop main window Steam knows about (the
+// fallback attach may be watching a document that is not the visible one).
+function __toggleDocs() {
+  const docs = new Set(Se ? [Se] : []);
+  try {
+    for (const p of window.g_PopupManager?.GetPopups?.() ?? []) {
+      const n = p?.m_strName ?? "";
+      n.startsWith("SP ") && !n.includes("BPM") && p.m_popup?.document && docs.add(p.m_popup.document);
+    }
+  } catch {}
+  return docs;
+}
+function __removeToggles() {
+  __noBarSince = 0;
+  for (const doc of __toggleDocs()) doc.querySelectorAll("[data-gtm-toggle]").forEach((e) => e.remove());
+}
+// Music note; "off" adds a slash across it.
+const __NOTE = '<circle cx="8.5" cy="17.5" r="4"/><path d="M10.5 3H19v5h-6.5v9.5h-2z"/>',
+  __SLASH = '<path d="M2.7 4.1 4.1 2.7 21.3 19.9 19.9 21.3z"/>';
+function __paintToggle(btn, id) {
+  const on = __themeOn.get(id),
+    state = `${id}:${on}`;
+  if (btn.dataset.gtmState === state) return; // no DOM writes, no observer loop
+  btn.dataset.gtmState = state;
+  btn.dataset.gtmApp = String(id);
+  btn.title =
+    void 0 === on ? "Theme music" : `Theme music is ${on ? "on" : "off"} for this game - click to turn it ${on ? "off" : "on"}`;
+  btn.setAttribute("aria-label", "Theme music");
+  btn.setAttribute("aria-pressed", String(!1 !== on));
+  const svg = btn.querySelector("svg");
+  svg.innerHTML = !1 === on ? __NOTE + __SLASH : __NOTE;
+  svg.style.opacity = !1 === on ? "0.55" : "1";
+}
+function __makeToggle(doc, gear, activeClass) {
+  const btn = doc.createElement(gear.tagName.toLowerCase());
+  btn.className = [...gear.classList].filter((e) => e !== activeClass && !e.startsWith("gpfocus")).join(" ");
+  btn.setAttribute("data-gtm-button", "");
+  if ("BUTTON" === btn.tagName) btn.type = "button";
+  else {
+    btn.setAttribute("role", "button");
+    btn.tabIndex = 0;
+    btn.addEventListener("keydown", (e) => {
+      ("Enter" === e.key || " " === e.key) && (e.preventDefault(), btn.click());
+    });
+  }
+  const NS = "http://www.w3.org/2000/svg",
+    svg = doc.createElementNS(NS, "svg"),
+    size = Math.round(gear.querySelector("svg")?.getBoundingClientRect().height || 0) || 18;
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "currentColor");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("width", String(size));
+  svg.setAttribute("height", String(size));
+  btn.appendChild(svg);
+  btn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    __flipTheme(Number(btn.dataset.gtmApp));
+  });
+  return btn;
+}
+// Idempotent; runs after DOM mutations and on the 1 s poll. Steam has two play
+// bars (in-page and sticky), so every one of them gets a button.
+function __syncToggle() {
+  if ("desktop" !== Me || null == Ie) return void __removeToggles();
+  const cls = __barClasses(),
+    id = Ie;
+  let found = !1;
+  for (const doc of __toggleDocs())
+    for (const box of doc.querySelectorAll(cls.box)) {
+      let slot = box.querySelector("[data-gtm-toggle]");
+      if (!slot) {
+        const gear = [...box.querySelectorAll(cls.button)].find((e) => !e.closest("[data-gtm-toggle]"));
+        if (!gear) continue;
+        let anchor = gear;
+        while (anchor.parentElement !== box) anchor = anchor.parentElement;
+        const btn = __makeToggle(doc, gear, cls.active);
+        slot = btn;
+        if (anchor !== gear) {
+          // the gear sits in a wrapper (spacing): give ours the same one
+          slot = doc.createElement(anchor.tagName.toLowerCase());
+          slot.className = anchor.className;
+          slot.appendChild(btn);
+        }
+        slot.setAttribute("data-gtm-toggle", "");
+        box.insertBefore(slot, anchor);
+      }
+      found = !0;
+      __paintToggle(slot.matches("[data-gtm-button]") ? slot : slot.querySelector("[data-gtm-button]"), id);
+    }
+  if (found) {
+    __noBarSince = 0;
+    !__themeOn.has(id) && Date.now() - (__themeAsk.get(id) ?? 0) > 2e4 && __askTheme(id);
+  } else if (!__noBarSince) __noBarSince = Date.now();
+  else if (__noBarSince > 0 && Date.now() - __noBarSince > 8e3) {
+    __noBarSince = -1;
+    o("play bar not found - the theme toggle could not be added (Steam class names may have changed)");
+  }
+}
+async function __askTheme(id) {
+  __themeAsk.set(id, Date.now());
+  const info = await y(id);
+  info && (__themeOn.set(id, !1 !== info.enabled), __syncToggle());
+}
+async function __flipTheme(id) {
+  const on = __themeOn.get(id);
+  if (void 0 === on) return void __askTheme(id);
+  if (__themeSaving.has(id)) return;
+  __themeSaving.add(id);
+  const res = await f(() => __gameEnabled({ app_id: id, enabled: !on }), "SetGameEnabled", {
+    timeoutMs: 1e4,
+    retries: 1,
+  });
+  __themeSaving.delete(id);
+  if (!res) return void D("could not save the theme setting for " + ie(id), "error", 8e3);
+  __themeOn.set(id, !on);
+  __kickGame(id); // drops cached audio and re-selects: fades out or in now
+  __syncToggle();
+}
+function Te(e,t){Le(),Se=e,Me=t,_e=e.defaultView??null,Ie=null,Ne=null,_e&&(U=_e),P(e),__watchVisibility(e),"bigpicture"===t&&(ke=j(),o(ke?"Big Picture route patch installed":"router hook unavailable - using image fallback only")),ge=new MutationObserver(()=>{Ce(),__syncToggle()}),e.body&&ge.observe(e.body,{childList:!0,subtree:!0}),we=setInterval(()=>{Ce(),__syncToggle()},1e3),be||(be=setInterval(je,3e3)),xe=e=>{Fe(e)&&(e.preventDefault(),e.stopPropagation(),function(){const e=k();if("playing"===H){if(Z=K?K.currentTime:he(),H="muted",e.fades&&e.fadeOutMs>0&&se()>0)de(0,e.fadeOutMs,()=>{try{K?.pause()}catch{}});else{ce(0);try{K?.pause()}catch{}if(z){try{z.source.stop()}catch{}try{z.ctx.close()}catch{}z=null,V=null}}return o("theme music muted"),!0}if("muted"===H){const t=Y;return null==t||t<=0?(H="idle",!1):(K&&q&&q.appId===t?(H="playing",ce(0),K.play().then(()=>de(e.volume,e.fades?e.fadeInMs:0)).catch(e=>{i("could not unmute",e),H="muted"})):me(t,Z),o("theme music unmuted"),!1)}}())},e.addEventListener("keydown",xe,!0),ve=()=>{!function(){if(null!=X){const e=X;return X=null,o("user interaction detected - starting theme"),void me(e)}z&&"playing"===H&&"suspended"===z.ctx.state&&z.ctx.resume().catch(()=>{})}()},e.addEventListener("pointerdown",ve,!0),o("watching the library for game selection ("+t+")"),Ce(),__syncToggle(),__toolKick()}function Le(){__removeToggles(),__unwatchVisibility(),ge&&(ge.disconnect(),ge=null),we&&(clearInterval(we),we=null),be&&(clearInterval(be),be=null),Se&&xe&&(Se.removeEventListener("keydown",xe,!0),xe=null),Se&&ve&&(Se.removeEventListener("pointerdown",ve,!0),ve=null),ke&&(ke(),ke=null),Se&&fe(!1),P(null),Se=null,Me=null,_e=null,Ie=null,Ne=null}const Oe={fontSize:"16px",fontWeight:"bold",textTransform:"uppercase",letterSpacing:"1px"},Pe={fontSize:"11px",color:"#8f98a0",padding:"4px 0 8px",borderBottom:"1px solid rgba(255,255,255,0.1)"},$e={width:"60px",padding:"4px 8px"};function De(e){const t=F(e.app_id);return t?`${t} (${e.app_id})`:`App ${e.app_id}`}const __TOOL_WORDS={downloaded:"downloaded",updated:"updated","up-to-date":"checked - up to date",failed:"update failed","needs-http":"downloaded through Millennium's http module"},__toolNoteStyle={fontSize:"12px",color:"#8f98a0",padding:"4px 0 8px",borderBottom:"1px solid rgba(255,255,255,0.1)"};
 function __fmtSince(e){const t=Math.floor((e||0)/60),n=(e||0)%60;return t>0?`${t}m ${n}s`:`${n}s`}
 // Status of one tool for the panel: "short" is the Field description (one
 // line), "long" is an optional paragraph under the field.

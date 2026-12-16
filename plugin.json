@@ -3,7 +3,7 @@
   "name": "game-theme-music",
   "common_name": "Game Theme Music",
   "description": "Plays a game's main menu theme while the game is selected in your Steam library.",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "useBackend": true,
   "backendType": "lua"
 }

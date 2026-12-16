@@ -68,6 +68,13 @@ Built for the [Millennium](https://steambrew.app) Steam client modding framework
 > panel. Replace the plugin folder and fully restart Steam; your settings,
 > music, per-game settings and the bundled tools are kept.
 
+## Play bar toggle (v1.7.0)
+
+On a game's library page a music-note button sits next to the gear (desktop
+mode). It turns that game's theme off or back on, the same setting as *Theme
+music* in the settings panel. It copies the gear button's classes, so it takes
+the look of the active Steam theme.
+
 ## Requirements
 
 - **Millennium v3.7.0 or newer** - https://steambrew.app
