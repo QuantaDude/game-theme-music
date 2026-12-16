@@ -16,69 +16,43 @@ see [Auto-fetch](#auto-fetch) below.
 
 Built for the [Millennium](https://steambrew.app) Steam client modding framework.
 
-> **Updating from v1.1.0?** That version had a bug where the settings page
-> showed *"Could not read the music folder (backend not running?)"* even
-> though the backend was fine: the RPC handlers were registered in a way
-> Millennium never exposed. **v1.2.0 fixes it** - replace the plugin folder
-> and fully restart Steam.
->
-> **Updating from v1.2.x or older?** v1.2.x used a second download source
-> *first*, which nowadays often rejects non-browser clients with a Cloudflare
-> challenge, so auto-fetch could silently fail. That source is removed
-> entirely; yt-dlp is the one source now, and the plugin brings its own - see
-> [Bundled tools](#bundled-tools).
->
-> **Updating from v1.3.x?** v1.3.x needed a `yt-dlp` that Millennium's backend
-> could actually run, which is not the one installed for your user or
-> system-wide on most Linux setups. **v1.4.0** fetches a standalone
-> `yt-dlp` and `ffmpeg` into `<config>/bin/` itself at the first Steam start,
-> runs `yt-dlp -U` at every start, and adds a *Bundled tools* section with
-> **Update yt-dlp** / **Update ffmpeg** buttons to the settings panel (see
-> [Bundled tools](#bundled-tools)). Replace the plugin folder and fully
-> restart Steam; your `settings.json` and music are kept.
->
-> **Updating from v1.4.0?** **v1.4.1** shows the progress of the bundled
-> yt-dlp / ffmpeg download and update in the library's status note (percent
-> and megabytes, then the result), and no longer cuts the current theme off
-> when you click another game in the library. Replace the plugin folder and
-> fully restart Steam; your settings, music and the bundled tools are kept.
->
-> **Updating from v1.4.1?** **v1.4.2** gives a game switch the exact fade a
-> library leave has: the current theme fades out to silence, and only then
-> does the new game's theme fade in. v1.4.1 crossfaded the two themes over
-> each other (which can sound uneven), and a fade in between (volume knob,
-> mute) could still make it stop the old theme mid-fade. Replace the plugin
-> folder and fully restart Steam; your settings, music and the bundled tools
-> are kept.
->
-> **Updating from v1.4.2?** **v1.5.0** adds per-game control: set one game's
-> theme from a link or an audio file (copied into the music folder), turn a
-> single game's music off, and remove a game's theme again, all in the new
-> *Per-game themes* section of the settings panel. The old fallback download
-> source is gone; yt-dlp is the only source. Replace the plugin folder and
-> fully restart Steam; your settings, music, per-game settings and the
-> bundled tools are kept.
->
-> **Updating from v1.5.0?** **v1.6.0** pauses the theme with the window:
-> minimized (or closed) it fades out and pauses, back on screen it fades in
-> where it left off. In the panel, the per-game fields now live inside the
-> *Theme tracks* section, the plain detected-tracks column below it is gone
-> (the per-game rows show the same and more), and the floating *Theme music*
-> toggle on game pages is removed - the per-game on/off lives in the settings
-> panel. Replace the plugin folder and fully restart Steam; your settings,
-> music, per-game settings and the bundled tools are kept.
+## Features
 
-## Play bar toggle (v1.7.0)
+- **Console-style loop** - fades in, loops while selected, fades out on
+  leave and on a game switch, and the next theme fades in on the silence
+- **Auto-pause** - fades the theme out when you actually launch the game,
+  because Steam's own menu music shouldn't fight your game's audio
+- **Auto-fetch** - missing themes are searched and downloaded once per game
+- **Bundled tools** - downloads a standalone `yt-dlp` and `ffmpeg` itself and
+  runs `yt-dlp -U` at every Steam start
+- **Mute hotkey** - default `Ctrl+Alt+M`, toggles the theme anywhere in Steam
+- **Settings panel** - Steam Settings > Millennium > Game Theme Music
+  (volume, fades, loop, hotkey, sources, track list, open music folder)
+- Also editable by hand in `settings.json` (see below)
 
-On a game's library page a music-note button sits next to the gear (desktop
-mode). It turns that game's theme off or back on, the same setting as *Theme
-music* in the settings panel. It copies the gear button's classes, so it takes
-the look of the active Steam theme.
+## Settings (`settings.json`)
 
-## Settings layout
+The file lives in Millennium's config folder (`~/.config/millennium/` on
+Linux, `<Millennium install>\` on Windows) and is created on first launch.
+All keys are optional - missing or invalid values fall back to safe defaults.
 
-The panel switches to a stacked layout when it is under 600 px wide or the
-window is taller than it is wide.
+| Key                 | Default      | Meaning                                              |
+|---------------------|--------------|------------------------------------------------------|
+| `volume`            | `0.3`        | Theme volume, `0.0` - `1.0`                          |
+| `loop`              | `true`       | Keep looping while the game stays selected           |
+| `fades`             | `true`       | Fade in / fade out                                    |
+| `fadeInMs`          | `900`        | Fade-in duration (ms)                                 |
+| `fadeOutMs`         | `1200`       | Fade-out duration (ms)                                |
+| `autoPauseOnLaunch` | `true`       | Fade out when the selected game is running           |
+| `resumeAfterGame`   | `false`      | Resume where it left off after you quit the game     |
+| `hotkey`            | `Ctrl+Alt+M` | Mute/unmute hotkey (`Ctrl`, `Alt`, `Shift`, `Win` + key) |
+| `debug`             | `false`      | Verbose logging in the Steam console                 |
+| `autoFetch`         | `true`       | Search + download a missing theme automatically     |
+| `fetchWithYtdlp`    | `true`       | Use yt-dlp / YouTube (the one source)                |
+| `ytdlpCommand`      | `yt-dlp`     | yt-dlp binary name or full path                      |
+| `manageTools`      | `true`       | Download a standalone yt-dlp into `<config>/bin` and use it first |
+| `ytdlpAutoUpdate`   | `true`       | Run `yt-dlp -U` at every Steam start                 |
+| `bundleFfmpeg`      | `true`       | Download ffmpeg too and pass it with `--ffmpeg-location` |
 
 ## Requirements
 
@@ -231,25 +205,6 @@ module as a fallback.
 **While yt-dlp is still downloading** at a first start, auto-fetch waits for it
 instead of failing (up to 15 minutes); the status note says so.
 
-**What you see (v1.4.1):** the small status note in the bottom-left corner of
-the library - the one that reports theme searches - follows the tool job
-while it runs (the line is refreshed about every second and a half), for
-example: `yt-dlp is being downloaded: 34% (13.4 MiB of 39.5 MiB)`, `yt-dlp
-is being updated (yt-dlp -U)`, `yt-dlp is being updated to release
-2026.12.12`, `the downloaded ffmpeg is being unpacked`, `checking the
-downloaded yt-dlp`, or `yt-dlp is being downloaded through Millennium's http
-module (12.4 MiB so far)` for the fallback. When the job ends the note says
-how: green for *yt-dlp 2026.12.12 downloaded - themes can be fetched* or
-*yt-dlp 2026.12.12 updated - themes can be fetched* (6 s), red with the
-helper's reason when it failed (12 s), a short blue *yt-dlp 2026.12.12 is up
-to date* after an update that found nothing new. A result note of a theme
-search (*theme ready*, *no theme found for X - ...*) keeps its time: the
-progress line waits until it faded. A job that ended before the library
-window was up (a fast connection at a Steam start) is still reported once
-when something was downloaded, updated or failed - only an up-to-date check
-stays silent then. On Windows the note names the step only (`yt-dlp is being
-downloaded`), since a batch file cannot easily read a percent.
-
 **The buttons:** Steam Settings > Millennium > Game Theme Music has a
 *Bundled tools* section with a line per tool (version, what the last job did,
 or the reason it failed), an **Update yt-dlp** button (downloads or updates it
@@ -278,8 +233,8 @@ useful when the Steam name and the OST name don't match
 (`Sonic Adventure DX` → `Sonic Adventure Dreamcast`).
 
 **Legality:** auto-fetch downloads copyrighted music. It is meant for
-personal use with games you own, exactly like ripping your own copy - please
-respect the sites and rights holders, and disable it if in doubt.
+personal use with games you own, exactly like ripping your own copy -
+respect the rights holders, and disable it if in doubt.
 
 ### Per-game themes
 
@@ -297,44 +252,11 @@ library), then:
   settings, each with its own on/off checkbox and a *Remove* button (deletes
   its track and its override). It replaces the old plain detected-tracks
   column: same files, plus everything per-game.
+- On a game's library page a music-note button sits next to the gear (desktop
+  mode). It turns that game's theme off or back on, the same setting as *Theme
+  music* in the settings panel. It copies the gear button's classes, so it takes
+  the look of the active Steam theme.
 
-## Features
-
-- **Console-style loop** - fades in, loops while selected, fades out on
-  leave and on a game switch, and the next theme fades in on the silence
-- **Auto-pause** - fades the theme out when you actually launch the game,
-  because Steam's own menu music shouldn't fight your game's audio
-- **Auto-fetch** - missing themes are searched and downloaded once per game
-- **Bundled tools** - downloads a standalone `yt-dlp` and `ffmpeg` itself and
-  runs `yt-dlp -U` at every Steam start
-- **Mute hotkey** - default `Ctrl+Alt+M`, toggles the theme anywhere in Steam
-- **Settings panel** - Steam Settings > Millennium > Game Theme Music
-  (volume, fades, loop, hotkey, sources, track list, open music folder)
-- Also editable by hand in `settings.json` (see below)
-
-## Settings (`settings.json`)
-
-The file lives in Millennium's config folder (`~/.config/millennium/` on
-Linux, `<Millennium install>\` on Windows) and is created on first launch.
-All keys are optional - missing or invalid values fall back to safe defaults.
-
-| Key                 | Default      | Meaning                                              |
-|---------------------|--------------|------------------------------------------------------|
-| `volume`            | `0.3`        | Theme volume, `0.0` - `1.0`                          |
-| `loop`              | `true`       | Keep looping while the game stays selected           |
-| `fades`             | `true`       | Fade in / fade out                                    |
-| `fadeInMs`          | `900`        | Fade-in duration (ms)                                 |
-| `fadeOutMs`         | `1200`       | Fade-out duration (ms)                                |
-| `autoPauseOnLaunch` | `true`       | Fade out when the selected game is running           |
-| `resumeAfterGame`   | `false`      | Resume where it left off after you quit the game     |
-| `hotkey`            | `Ctrl+Alt+M` | Mute/unmute hotkey (`Ctrl`, `Alt`, `Shift`, `Win` + key) |
-| `debug`             | `false`      | Verbose logging in the Steam console                 |
-| `autoFetch`         | `true`       | Search + download a missing theme automatically     |
-| `fetchWithYtdlp`    | `true`       | Use yt-dlp / YouTube (the one source)                |
-| `ytdlpCommand`      | `yt-dlp`     | yt-dlp binary name or full path                      |
-| `manageTools`      | `true`       | Download a standalone yt-dlp into `<config>/bin` and use it first |
-| `ytdlpAutoUpdate`   | `true`       | Run `yt-dlp -U` at every Steam start                 |
-| `bundleFfmpeg`      | `true`       | Download ffmpeg too and pass it with `--ffmpeg-location` |
 
 ## Troubleshooting
 
