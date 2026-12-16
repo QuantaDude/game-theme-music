@@ -21,8 +21,7 @@ M.DEFAULTS = {
     debug              = false,        -- verbose console logging
     -- Auto-fetch: download a missing theme on the fly
     autoFetch          = true,         -- search for a theme when a game has none
-    fetchFromKhinsider = false,         -- source 1: downloads.khinsider.com
-    fetchWithYtdlp     = true,         -- source 2: yt-dlp searching YouTube
+    fetchWithYtdlp     = true,         -- the source: yt-dlp searching YouTube
     ytdlpCommand       = "yt-dlp",     -- yt-dlp binary (or full path)
     -- Bundled tools (tools.lua): a private yt-dlp (+ ffmpeg) in <data>/bin,
     -- because Steam often cannot run a system-wide yt-dlp install
@@ -78,7 +77,6 @@ function M.merge_defaults(user)
     t.hotkey            = coerce_string(user.hotkey, M.DEFAULTS.hotkey)
     t.debug             = coerce_bool(user.debug, M.DEFAULTS.debug)
     t.autoFetch          = coerce_bool(user.autoFetch, M.DEFAULTS.autoFetch)
-    t.fetchFromKhinsider = coerce_bool(user.fetchFromKhinsider, M.DEFAULTS.fetchFromKhinsider)
     t.fetchWithYtdlp     = coerce_bool(user.fetchWithYtdlp, M.DEFAULTS.fetchWithYtdlp)
     t.ytdlpCommand       = coerce_string(user.ytdlpCommand, M.DEFAULTS.ytdlpCommand)
     t.manageTools        = coerce_bool(user.manageTools, M.DEFAULTS.manageTools)

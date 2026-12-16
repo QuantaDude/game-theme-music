@@ -20,11 +20,17 @@
         GetSettings()                              -> {success, data}
         SaveSettings(settings_json)                -> {success, data}
         ListTracks()                               -> {success, data}
-        GetTrackInfo(app_id)                       -> {success, data}
+        GetTrackInfo(app_id)                       -> {success, data} (+enabled/url/title)
         ReadTrackChunk(app_id, offset)             -> {success, data}
+        WriteTrackChunk(app_id, data_b64, done,    -> {success, data}
+                        ext, offset)                  (panel file upload, base64)
         OpenMusicFolder()                          -> {success}
         AutoFetchTrack(app_id, game_name)          -> {success, data} (returns fast)
         GetFetchStatus(app_id)                     -> {success, data}
+        SetTrackSource(app_id, source)             -> {success, data} (link or local path)
+        RemoveTrack(app_id)                        -> {success, data}
+        ListGames()                                -> {success, data} (per-game rows)
+        SetGameEnabled(app_id, enabled)            -> {success, data}
         GetToolStatus(probe)                       -> {success, data} (probe=true: also ask the
                                                      binaries their version, blocks ~1 s)
         UpdateTools(tool)                          -> {success, data} ("ytdlp", "ffmpeg" or "all";
@@ -41,6 +47,7 @@ local millennium = require("millennium")
 local json       = require("json")
 local settings   = require("settings")
 local tracks     = require("tracks")
+local games      = require("games")
 local fetcher    = require("fetcher")
 local tools      = require("tools")
 
@@ -132,18 +139,35 @@ end
 
 function GetTrackInfo(app_id)
     local success, result = pcall(function()
+        local game = games.get(app_id)
         local track = tracks.find_track(app_id)
         if not track then
-            return ok({ found = false, app_id = tonumber(app_id) or 0 })
+            local none = { found = false, app_id = tonumber(app_id) or 0, enabled = game.enabled ~= false }
+            if game.url then
+                none.url = game.url
+            end
+            return ok(none)
         end
-        return ok({
+        local meta = tracks.read_meta(app_id) or {}
+        local info = {
             found      = true,
             app_id     = track.app_id,
             file       = track.file,
             mime       = track.mime,
             size       = track.size,
             chunk_size = tracks.CHUNK_SIZE,
-        })
+            enabled    = game.enabled ~= false,
+        }
+        if game.url then
+            info.url = game.url
+        end
+        if type(meta.title) == "string" and meta.title:match("%S") then
+            info.title = meta.title
+        end
+        if type(meta.source) == "string" and meta.source:match("%S") then
+            info.source = meta.source
+        end
+        return ok(info)
     end)
     if not success then
         logger:error("GetTrackInfo error: " .. tostring(result))
@@ -190,6 +214,131 @@ function OpenMusicFolder()
     end)
     if not success then
         logger:error("OpenMusicFolder error: " .. tostring(result))
+        return fail(result)
+    end
+    return result
+end
+
+-- ------------------------------------------------ RPC: per-game management --
+
+-- One chunk of a track the panel uploads (a file chosen with the browser
+-- picker; the settings window cannot see its path, only its bytes). Chunks
+-- are base64 and land in <appid>.<ext>.part until done=true promotes them.
+-- Parameters arrive in alphabetical order (Millennium expands the object).
+function WriteTrackChunk(app_id, data_b64, done, ext, offset)
+    local success, result = pcall(function()
+        local written, err = tracks.write_chunk(app_id, data_b64, done, ext, offset)
+        if not written then
+            return fail(err or "the chunk could not be written")
+        end
+        return ok({ written = true, done = done == true })
+    end)
+    if not success then
+        logger:error("WriteTrackChunk error: " .. tostring(result))
+        return fail(result)
+    end
+    return result
+end
+
+-- A per-game theme from a link (YouTube, any audio URL - fetched with
+-- yt-dlp) or a local file path (copied into the music folder at once).
+function SetTrackSource(app_id, source)
+    local success, result = pcall(function()
+        return ok(fetcher.set_source(app_id, source))
+    end)
+    if not success then
+        logger:error("SetTrackSource error: " .. tostring(result))
+        return fail(result)
+    end
+    return result
+end
+
+-- Remove a game's theme entirely: the audio file, its metadata and the
+-- per-game override link.
+function RemoveTrack(app_id)
+    local success, result = pcall(function()
+        local id = tonumber(app_id)
+        local removed = tracks.remove_track(app_id)
+        games.clear(app_id)
+        if id then
+            fetcher.reset_failure(id)
+        end
+        return ok({ removed = removed })
+    end)
+    if not success then
+        logger:error("RemoveTrack error: " .. tostring(result))
+        return fail(result)
+    end
+    return result
+end
+
+-- Every game the panel can manage: those with a track and those with
+-- per-game settings (override link / toggled off), sorted by app id.
+function ListGames()
+    local success, result = pcall(function()
+        local merged = {}
+        for _, track in ipairs(tracks.list_tracks()) do
+            local game = games.get(track.app_id)
+            local row = {
+                app_id  = track.app_id,
+                file    = track.file,
+                size    = track.size,
+                mime    = track.mime,
+                enabled = game.enabled ~= false,
+            }
+            if game.url then
+                row.url = game.url
+            end
+            local meta = tracks.read_meta(track.app_id) or {}
+            if type(meta.title) == "string" and meta.title:match("%S") then
+                row.title = meta.title
+            end
+            if type(meta.source) == "string" and meta.source:match("%S") then
+                row.source = meta.source
+            end
+            merged[track.app_id] = row
+        end
+        for _, game in ipairs(games.list()) do
+            local row = merged[game.app_id]
+            if row then
+                row.enabled = game.enabled
+                if game.url then
+                    row.url = game.url
+                end
+            else
+                row = { app_id = game.app_id, enabled = game.enabled }
+                if game.url then
+                    row.url = game.url
+                end
+                merged[game.app_id] = row
+            end
+        end
+        local rows = {}
+        for _, row in pairs(merged) do
+            rows[#rows + 1] = row
+        end
+        table.sort(rows, function(a, b) return a.app_id < b.app_id end)
+        return ok({ games = rows, music_folder = tracks.music_dir() })
+    end)
+    if not success then
+        logger:error("ListGames error: " .. tostring(result))
+        return fail(result)
+    end
+    return result
+end
+
+-- Turn one game's theme music on/off (the pill on its library page and the
+-- panel's per-game toggle both call this).
+function SetGameEnabled(app_id, enabled)
+    local success, result = pcall(function()
+        local entry = games.update(app_id, { enabled = enabled == true })
+        if not entry then
+            return fail("could not write games.json (check folder permissions)")
+        end
+        return ok({ app_id = tonumber(app_id) or 0, enabled = entry.enabled })
+    end)
+    if not success then
+        logger:error("SetGameEnabled error: " .. tostring(result))
         return fail(result)
     end
     return result
@@ -264,10 +413,15 @@ return {
     SaveSettings    = SaveSettings,
     ListTracks      = ListTracks,
     GetTrackInfo    = GetTrackInfo,
-    ReadTrackChunk = ReadTrackChunk,
+    ReadTrackChunk  = ReadTrackChunk,
+    WriteTrackChunk = WriteTrackChunk,
     OpenMusicFolder = OpenMusicFolder,
-    AutoFetchTrack = AutoFetchTrack,
-    GetFetchStatus = GetFetchStatus,
-    GetToolStatus  = GetToolStatus,
-    UpdateTools    = UpdateTools,
+    AutoFetchTrack  = AutoFetchTrack,
+    GetFetchStatus  = GetFetchStatus,
+    SetTrackSource  = SetTrackSource,
+    RemoveTrack     = RemoveTrack,
+    ListGames       = ListGames,
+    SetGameEnabled  = SetGameEnabled,
+    GetToolStatus   = GetToolStatus,
+    UpdateTools     = UpdateTools,
 }

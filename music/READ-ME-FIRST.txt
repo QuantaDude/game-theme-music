@@ -11,8 +11,10 @@ The easiest way to find it: Steam > Settings > Millennium > Game Theme Music
 > "Open folder".
 
 You do not usually need to put files here by hand - with "Fetch missing
-themes" enabled the plugin downloads a game's menu theme automatically the
-first time you select it (khinsider.com, falling back to yt-dlp/YouTube).
+themes" enabled the plugin downloads a game's menu theme from YouTube (its
+own yt-dlp) the first time you select it, and you can pin a game's theme to
+an exact link or audio file in Steam > Settings > Millennium > Game Theme
+Music > "Per-game themes" (a picked file is copied here).
 
 Manual files:
 

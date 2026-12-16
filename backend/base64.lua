@@ -56,4 +56,59 @@ function M.encode(data)
     return table.concat(out)
 end
 
+-- ASCII code of each base64 alphabet character -> 6-bit value
+local VALUE = {}
+for i = 0, 63 do
+    VALUE[ALPHABET:sub(i + 1, i + 1)] = i
+end
+VALUE["="] = 0
+
+---Decode a base64 string back into a binary byte string. Ignores whitespace
+---but refuses anything that is not clean base64 (returns "" instead, so a
+---corrupted upload can never land in the music folder).
+---@param text string
+---@return string
+function M.decode(text)
+    if type(text) ~= "string" then
+        return ""
+    end
+    local clean = text:gsub("[%s\r\n]+", "")
+    local n = #clean
+    if n == 0 or n % 4 ~= 0 or clean:match("[^A-Za-z0-9+/=]") then
+        return ""
+    end
+
+    local out = {}
+    local i = 1
+    while i + 3 <= n do
+        local a = VALUE[clean:sub(i, i)]
+        local b = VALUE[clean:sub(i + 1, i + 1)]
+        local c = VALUE[clean:sub(i + 2, i + 2)]
+        local d = VALUE[clean:sub(i + 3, i + 3)]
+        if a and b and c and d then
+            -- how many padding bytes this quantum carries
+            local pad = 0
+            if clean:sub(i + 3, i + 3) == "=" then pad = 1 end
+            if clean:sub(i + 2, i + 2) == "=" then pad = 2 end
+
+            local v = a * 262144 + b * 4096 + c * 64 + d
+            if pad == 0 then
+                out[#out + 1] = string.char(floor(v / 65536),
+                    floor((v % 65536) / 256), v % 256)
+            elseif pad == 1 then
+                out[#out + 1] = string.char(floor(v / 65536), floor((v % 65536) / 256))
+                i = n + 1 -- nothing may follow a padded quantum
+                break
+            else
+                out[#out + 1] = string.char(floor(v / 65536))
+                i = n + 1
+                break
+            end
+        end
+        i = i + 4
+    end
+
+    return table.concat(out)
+end
+
 return M

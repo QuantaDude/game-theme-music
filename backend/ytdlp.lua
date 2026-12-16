@@ -112,6 +112,17 @@ local function is_module_invocation(cmd)
         or cmd:find("%s+%-m%s+yt_dlp%.exe", 1) ~= nil
 end
 
+---True for a per-game override link: yt-dlp downloads it directly instead
+---of searching. The charset is deliberately narrow: everything the wrapper
+---scripts quote must be free of shell metacharacters ($, ", \, backtick,
+---spaces), on both sh and cmd.exe.
+function M.is_url(text)
+    if type(text) ~= "string" or #text > 500 then
+        return false
+    end
+    return text:match("^https?://[%w%.%-%_%~%:/%?%#%[%]%@%!%&%'%(%)%*%+%,%;%=]+$") ~= nil
+end
+
 ---Make a candidate shell-ready:
 ---  * already quoted                -> keep as is
 ---  * "python -m yt_dlp" style     -> keep as is (multi-word on purpose)
@@ -270,6 +281,8 @@ end
 ---@param use_timeout boolean prefix each attempt with "timeout 240" when
 ---       available (GNU coreutils; absent on stock macOS)
 ---@param ffmpeg_dir string|nil passed as --ffmpeg-location (tools.lua)
+---"query" is the final source handed to yt-dlp: either "ytsearch1:<term>"
+---or a validated override link (see M.is_url).
 function M.build_script_unix(app_id, query, music_dir, cmd, use_timeout, ffmpeg_dir)
     local lines = {
         "#!/bin/sh",
@@ -297,7 +310,7 @@ function M.build_script_unix(app_id, query, music_dir, cmd, use_timeout, ffmpeg_
     mp3_args[#mp3_args + 1] = '"$dir/$id.%(ext)s"'
 
     lines[#lines + 1] = guard .. quote_command(cmd) .. " " .. table.concat(mp3_args, " ")
-        .. ' -- "ytsearch1:' .. query .. '" >>"$dir/$id.fetch.log" 2>&1 && rc=0'
+        .. ' -- "' .. query .. '" >>"$dir/$id.fetch.log" 2>&1 && rc=0'
 
     -- Attempt 2: keep the raw bestaudio stream (no ffmpeg needed).
     local raw_args = {}
@@ -309,7 +322,7 @@ function M.build_script_unix(app_id, query, music_dir, cmd, use_timeout, ffmpeg_
 
     lines[#lines + 1] = 'if [ "$rc" -ne 0 ]; then'
     lines[#lines + 1] = "  " .. guard .. quote_command(cmd) .. " " .. table.concat(raw_args, " ")
-        .. ' -- "ytsearch1:' .. query .. '" >>"$dir/$id.fetch.log" 2>&1 && rc=0'
+        .. ' -- "' .. query .. '" >>"$dir/$id.fetch.log" 2>&1 && rc=0'
     lines[#lines + 1] = "fi"
     lines[#lines + 1] = 'echo "$rc" > "$dir/$id.exit"'
 
@@ -318,6 +331,7 @@ end
 
 ---Build the Windows wrapper batch content. Exposed for tests.
 ---@param ffmpeg_dir string|nil passed as --ffmpeg-location (tools.lua)
+---"query" is the final source handed to yt-dlp (search or override link).
 function M.build_script_windows(app_id, query, music_dir, cmd, ffmpeg_dir)
     local quoted_cmd = quote_command(cmd)
     local id = string.format("%d", app_id)
@@ -351,7 +365,7 @@ function M.build_script_windows(app_id, query, music_dir, cmd, ffmpeg_dir)
     mp3_args[#mp3_args + 1] = '"' .. id .. '.%(ext)s"'
 
     lines[#lines + 1] = quoted_cmd .. " " .. args_to_string(mp3_args)
-        .. ' -- "ytsearch1:' .. batch_query .. '" >nul 2>&1 && set rc=0'
+        .. ' -- "' .. batch_query .. '" >nul 2>&1 && set rc=0'
 
     local raw_args = {}
     for _, flag in ipairs(base_args(ffmpeg_dir)) do raw_args[#raw_args + 1] = flag end
@@ -362,7 +376,7 @@ function M.build_script_windows(app_id, query, music_dir, cmd, ffmpeg_dir)
 
     lines[#lines + 1] = "if not \"%rc%\"==\"0\" ("
     lines[#lines + 1] = "  " .. quoted_cmd .. " " .. args_to_string(raw_args)
-        .. ' -- "ytsearch1:' .. batch_query .. '" >nul 2>&1 && set rc=0'
+        .. ' -- "' .. batch_query .. '" >nul 2>&1 && set rc=0'
     lines[#lines + 1] = ")"
     -- "echo 0 > file" (space before >) so cmd does not read it as a handle
     -- redirect; the trailing space is trimmed by the Lua reader.
@@ -435,9 +449,17 @@ function M.spawn(app_id, query, music_dir, cmd)
     end
     cmd = resolved
 
-    local search = sanitize_query(query)
-    if not search:match("%S") then
-        return { ok = false, reason = "the search query is empty" }
+    -- The final source handed to yt-dlp: an override link is used as-is
+    -- (validated by M.is_url), a plain search term becomes a ytsearch query.
+    local source
+    if M.is_url(query) then
+        source = query
+    else
+        local search = sanitize_query(query)
+        if not search:match("%S") then
+            return { ok = false, reason = "the search query is empty" }
+        end
+        source = "ytsearch1:" .. search
     end
 
     -- ffmpeg bundled by tools.lua, for the mp3 extraction (nil = PATH only).
@@ -454,13 +476,13 @@ function M.spawn(app_id, query, music_dir, cmd)
         end
 
         script_path = music_dir .. "/" .. string.format("%d", app_id) .. ".fetch.sh"
-        content = M.build_script_unix(app_id, search, music_dir, cmd, has_timeout, ffmpeg_dir)
+        content = M.build_script_unix(app_id, source, music_dir, cmd, has_timeout, ffmpeg_dir)
         -- nohup: the download survives a Steam restart and finishes the cache
         -- for the next session (bounded by the timeout guard / --socket-timeout).
         launch = 'nohup sh "' .. script_path .. '" >/dev/null 2>&1 &'
     else
         script_path = music_dir .. "/" .. string.format("%d", app_id) .. ".fetch.bat"
-        content = M.build_script_windows(app_id, search, music_dir, cmd, ffmpeg_dir)
+        content = M.build_script_windows(app_id, source, music_dir, cmd, ffmpeg_dir)
         launch = 'start "" /b cmd /c "' .. script_path .. '"'
     end
 
@@ -474,7 +496,7 @@ function M.spawn(app_id, query, music_dir, cmd)
     -- Remove a stale exit marker so a previous run cannot fake completion.
     pcall(os.remove, music_dir .. "/" .. string.format("%d", app_id) .. ".exit")
 
-    logger:info("ytdlp: background search for " .. search .. " via " .. cmd)
+    logger:info("ytdlp: background download of " .. source .. " via " .. cmd)
     local ok_launch = pcall(M._launch, launch)
     if not ok_launch then
         return { ok = false, reason = "could not start the download (os.execute unavailable)" }

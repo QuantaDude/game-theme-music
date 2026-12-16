@@ -9,7 +9,6 @@
   "hotkey": "Ctrl+Alt+M",
   "debug": false,
   "autoFetch": true,
-  "fetchFromKhinsider": false,
   "fetchWithYtdlp": true,
   "ytdlpCommand": "yt-dlp",
   "manageTools": true,

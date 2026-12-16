@@ -10,18 +10,18 @@
         (present in Millennium v3.7.0+). While it is parked inside
         http.get/http.download, the Lua host keeps dispatching other RPCs,
         so the plugin stays responsive.
-      * yt-dlp is the PRIMARY source: it runs as a DETACHED OS process
+      * yt-dlp is the ONLY source: it runs as a DETACHED OS process
         (utils.exec would block the whole event loop for minutes, which is
         not allowed). Completion is detected by polling the <appid>.exit
         marker the wrapper script writes.
-      * khinsider.com is the FALLBACK: pure HTTP inside the coroutine when
-        yt-dlp is missing, and again when the yt-dlp download fails.
+      * A per-game override link (games.lua, set from the settings panel) is
+        downloaded by that same yt-dlp job instead of a YouTube search.
       * If the game's name is unknown, it is looked up from the public Steam
         store API before searching (cached for the session).
 
     The downloaded file IS the cache (delete it to re-fetch). Failed lookups
     are remembered for a few minutes so the 1-second selection poller can
-    never hammer the sources.
+    never hammer the source.
 
     Statuses reported to the frontend:
         { state = "none" | "fetching" | "done" | "failed", reason?, file?,
@@ -33,7 +33,7 @@
 
 local tracks       = require("tracks")
 local settings_mod = require("settings")
-local khinsider    = require("khinsider")
+local games        = require("games")
 local ytdlp        = require("ytdlp")
 local tools        = require("tools")
 local web          = require("web")
@@ -167,90 +167,52 @@ local function finish(job, state, fields)
     end
 end
 
----Collect the recorded source errors into one readable reason.
-local function combined_errors(job)
-    local errors = {}
-    if job.ytdlp_error then errors[#errors + 1] = job.ytdlp_error end
-    if job.khinsider_error then errors[#errors + 1] = job.khinsider_error end
-    if #errors == 0 then errors[#errors + 1] = "no download source is enabled" end
-    return table.concat(errors, "; ")
-end
-
 -- The actual download work. Runs INSIDE a coroutine (or inline as a
 -- fallback on hosts without millennium.start_coroutine).
---
--- opts.use_ytdlp  false -> only run the khinsider phase (fallback retry).
-local function run_worker(job, opts)
-    opts = opts or {}
+local function run_worker(job)
     local id = job.app_id
     local music_dir = tracks.music_dir()
     local settings = settings_mod.load()
 
-    -- Source 1 (preferred): yt-dlp searching YouTube - a DETACHED process,
-    -- so this worker returns immediately and completion is polled via
-    -- <appid>.exit. A missing yt-dlp falls through to khinsider below.
-    if settings.fetchWithYtdlp and opts.use_ytdlp ~= false then
-        local query = job.override or (job.search_term .. " main menu theme")
-        local ok_call, spawn = pcall(ytdlp.spawn, id, query, music_dir, settings.ytdlpCommand)
-        if ok_call and spawn and spawn.ok then
-            job.state = "ytdlp"
-            job.started_at = now()
-            job.query = query
-            logger:info("auto-fetch: yt-dlp launched in the background for " .. id)
-            dbg.log("yt-dlp launched for app " .. tostring(id) .. ": " .. tostring(query))
-            return
-        end
-        local reason = ok_call and (spawn and spawn.reason) or tostring(spawn)
-        if ok_call and spawn and spawn.pending then
-            -- No yt-dlp to run YET: the bundled one is being downloaded by
-            -- tools.lua. status() keeps the job waiting and starts the
-            -- download as soon as the binary appears.
-            job.state = "waiting"
-            job.started_at = now()
-            job.query = query
-            logger:info("auto-fetch: waiting for the bundled yt-dlp (" .. tostring(reason) .. ")")
-            return
-        end
-        logger:info("auto-fetch: yt-dlp could not start: " .. tostring(reason))
-        job.ytdlp_error = tostring(reason or "unknown yt-dlp error")
-        -- fall through to khinsider
-    elseif opts.use_ytdlp == false and settings.fetchWithYtdlp then
-        -- We already tried yt-dlp (its download failed); do not retry it.
-        if not job.ytdlp_error then
-            job.ytdlp_error = "the yt-dlp download failed"
-        end
+    -- yt-dlp is the only source: either a per-game override link or a
+    -- YouTube search. It runs as a DETACHED process, so this worker returns
+    -- immediately and completion is polled via <appid>.exit.
+    if not settings.fetchWithYtdlp and not job.url then
+        negative_cache[id] = now()
+        finish(job, "failed", { reason = "yt-dlp fetching is disabled in the plugin settings" })
+        return
     end
 
-    -- Source 2 (fallback): khinsider.com over pure HTTP, right here.
-    if settings.fetchFromKhinsider and not job.khinsider_tried then
-        job.khinsider_tried = true
-        local ok_call, result = pcall(khinsider.fetch, id, job.search_term, music_dir)
-        if ok_call and result and result.ok then
-            write_meta(id, music_dir, {
-                source = "khinsider",
-                title  = result.title,
-                album  = result.album,
-                url    = result.url,
-                game   = job.game_name,
-            })
-            finish(job, "done", { file = result.file, source = "khinsider", title = result.title })
-            logger:info(string.format("auto-fetch: %d ready from khinsider (%s)", id, tostring(result.title)))
-            return
-        end
-        local reason = ok_call and (result and result.reason) or tostring(result)
-        logger:info("auto-fetch: khinsider failed: " .. tostring(reason))
-        job.khinsider_error = tostring(reason or "unknown khinsider error")
+    local query = job.url or job.override or (job.search_term .. " main menu theme")
+    local ok_call, spawn = pcall(ytdlp.spawn, id, query, music_dir, settings.ytdlpCommand)
+    if ok_call and spawn and spawn.ok then
+        job.state = "ytdlp"
+        job.started_at = now()
+        job.query = query
+        logger:info("auto-fetch: yt-dlp launched in the background for " .. id)
+        dbg.log("yt-dlp launched for app " .. tostring(id) .. ": " .. tostring(query))
+        return
     end
-
+    local reason = ok_call and (spawn and spawn.reason) or tostring(spawn)
+    if ok_call and spawn and spawn.pending then
+        -- No yt-dlp to run YET: the bundled one is being downloaded by
+        -- tools.lua. status() keeps the job waiting and starts the
+        -- download as soon as the binary appears.
+        job.state = "waiting"
+        job.started_at = now()
+        job.query = query
+        logger:info("auto-fetch: waiting for the bundled yt-dlp (" .. tostring(reason) .. ")")
+        return
+    end
+    logger:info("auto-fetch: yt-dlp could not start: " .. tostring(reason))
     negative_cache[id] = now()
-    local why = combined_errors(job)
-    dbg.log("fetch FAILED for app " .. tostring(id) .. " (" .. tostring(job.search_term) .. "): " .. why)
-    finish(job, "failed", { reason = why })
+    dbg.log("fetch FAILED for app " .. tostring(id) .. " (" .. tostring(query) .. "): " .. tostring(reason))
+    finish(job, "failed", { reason = tostring(reason or "unknown yt-dlp error") })
 end
 
 ---Run the worker in a coroutine when the host supports it (keeps the
 ---backend responsive while HTTP calls are in flight), otherwise inline.
-local function start_worker(job, opts)
+local function start_worker(job)
     local can_coroutine = false
     if type(millennium) == "table" and type(millennium.start_coroutine) == "function" then
         can_coroutine = true
@@ -258,7 +220,7 @@ local function start_worker(job, opts)
 
     if can_coroutine then
         local co = coroutine.create(function()
-            local ok, err = pcall(run_worker, job, opts)
+            local ok, err = pcall(run_worker, job)
             if not ok then
                 logger:error("auto-fetch worker crashed: " .. tostring(err))
                 negative_cache[job.app_id] = now()
@@ -280,13 +242,7 @@ local function start_worker(job, opts)
     -- Inline fallback (older Millennium): the RPC response may be dropped by
     -- the engine after its 30s timeout, but the work still completes and the
     -- frontend learns the outcome by polling GetFetchStatus.
-    run_worker(job, opts)
-end
-
----Relaunch the job for the khinsider-only phase (after yt-dlp failed).
-local function start_khinsider_fallback(job)
-    job.state = "fetching"
-    start_worker(job, { use_ytdlp = false })
+    run_worker(job)
 end
 
 -- ------------------------------------------------------------- public API --
@@ -295,22 +251,28 @@ end
 ---  {ok = true, cached = true, file}
 ---  {ok = true, started = true, fetching = true}
 ---  {ok = false, reason}
-function M.start(app_id, game_name)
+---opts.force (set by set_source): skip the cache/negative-cache guards -
+---the user explicitly asked for THIS theme right now.
+function M.start(app_id, game_name, opts)
+    opts = opts or {}
     local id = valid_app_id(app_id)
     if not id then
         return { ok = false, reason = "invalid app id" }
     end
 
     local music_dir = tracks.music_dir()
+    local url = games.get(id).url
 
-    local existing = tracks.find_track(id)
-    if existing then
-        return { ok = true, cached = true, file = existing.file }
-    end
+    if not opts.force then
+        local existing = tracks.find_track(id)
+        if existing then
+            return { ok = true, cached = true, file = existing.file }
+        end
 
-    local settings = settings_mod.load()
-    if not settings.autoFetch then
-        return { ok = false, reason = "auto-fetch is disabled in the plugin settings" }
+        local settings = settings_mod.load()
+        if not settings.autoFetch and not url then
+            return { ok = false, reason = "auto-fetch is disabled in the plugin settings" }
+        end
     end
 
     local running = jobs[id]
@@ -319,15 +281,17 @@ function M.start(app_id, game_name)
         return { ok = true, started = true, fetching = true }
     end
 
-    local last_fail = negative_cache[id]
-    if last_fail and (now() - last_fail) < M.NEGATIVE_TTL then
-        return { ok = false, reason = "recently tried and failed - waiting before retrying" }
+    if not opts.force then
+        local last_fail = negative_cache[id]
+        if last_fail and (now() - last_fail) < M.NEGATIVE_TTL then
+            return { ok = false, reason = "recently tried and failed - waiting before retrying" }
+        end
     end
 
     local override = override_query(id, music_dir)
     local name = (tostring(game_name or ""):gsub("^%s+", ""):gsub("%s+$", ""))
     local search_term = override or name
-    if not search_term:match("%S") then
+    if not search_term:match("%S") and not url then
         -- The frontend could not tell us the game's name: ask Steam.
         local resolved = resolve_game_name(id)
         if resolved then
@@ -335,8 +299,8 @@ function M.start(app_id, game_name)
             search_term = resolved
         end
     end
-    if not search_term:match("%S") then
-        return { ok = false, reason = "the game's name is unknown - add <appid>.txt with a search term to the music folder" }
+    if not search_term:match("%S") and not url then
+        return { ok = false, reason = "the game's name is unknown - set a link for it in the plugin settings, or add <appid>.txt with a search term to the music folder" }
     end
 
     tracks.ensure_music_dir()
@@ -347,10 +311,11 @@ function M.start(app_id, game_name)
         started_at = now(),
         search_term = search_term,
         override  = override,
+        url       = url,
         game_name  = name,
     }
     jobs[id] = job
-    start_worker(job, nil)
+    start_worker(job)
 
     -- The worker may have finished synchronously (inline fallback or an
     -- instant failure) - report whatever it decided.
@@ -389,9 +354,9 @@ function M.status(app_id)
         if tools.ytdlp_ready() then
             -- the tool job is over (or has nothing more to deliver for a fetch)
             logger:info("auto-fetch: the bundled yt-dlp is ready - searching for " .. id)
-            start_worker(job, nil)
+            start_worker(job)
             if job.state ~= "ytdlp" then
-                -- spawned straight into another state (khinsider fallback, failure)
+                -- spawned straight into a terminal state (failure)
                 local moved = { state = job.state or "fetching" }
                 if job.reason then moved.reason = job.reason end
                 return moved
@@ -407,13 +372,8 @@ function M.status(app_id)
             job.ytdlp_error = "yt-dlp is unavailable: " .. tools.describe_problem()
         end
         logger:info("auto-fetch: " .. job.ytdlp_error .. " (" .. id .. ")")
-        local settings = settings_mod.load()
-        if settings.fetchFromKhinsider and not job.khinsider_tried then
-            start_khinsider_fallback(job)
-        else
-            negative_cache[id] = now()
-            finish(job, "failed", { reason = job.ytdlp_error })
-        end
+        negative_cache[id] = now()
+        finish(job, "failed", { reason = job.ytdlp_error })
     end
 
     if job.state == "ytdlp" then
@@ -441,17 +401,8 @@ function M.status(app_id)
                 finish(job, "failed", { reason = "yt-dlp finished but no audio file was found" })
             end
         else
-            -- yt-dlp failed (no result / network error / too large):
-            -- one clean shot at the khinsider fallback before giving up.
-            job.ytdlp_error = "the yt-dlp download failed (exit code " .. exit_code .. ")"
-            local settings = settings_mod.load()
-            if settings.fetchFromKhinsider and not job.khinsider_tried then
-                logger:info("auto-fetch: yt-dlp failed for " .. id .. " - trying khinsider")
-                start_khinsider_fallback(job)
-            else
-                negative_cache[id] = now()
-                finish(job, "failed", { reason = combined_errors(job) })
-            end
+            negative_cache[id] = now()
+            finish(job, "failed", { reason = "the yt-dlp download failed (exit code " .. exit_code .. ")" })
         end
     end
 
@@ -462,6 +413,49 @@ function M.status(app_id)
     if job.source then out.source = job.source end
     if job.title then out.title = job.title end
     return out
+end
+
+---Set one game's theme by link or local file (the panel's "Per-game themes"
+---section). A link is stored as the game's override and downloaded with
+---yt-dlp right away (replacing the current track); a local file path is
+---copied into the music folder at once.
+function M.set_source(app_id, source)
+    local id = valid_app_id(app_id)
+    if not id then
+        return { ok = false, reason = "invalid app id" }
+    end
+    local text = tostring(source or ""):match("^%s*(.-)%s*$")
+    if not text:match("%S") then
+        return { ok = false, reason = "no link or file path given" }
+    end
+
+    if ytdlp.is_url(text) then
+        local game = games.update(id, { url = text })
+        if not game then
+            return { ok = false, reason = "could not write games.json (check folder permissions)" }
+        end
+        -- the old track is replaced: fetch fresh from the link
+        tracks.remove_track(id)
+        M.reset_failure(id)
+        local started = M.start(id, "", { force = true })
+        if started and started.ok then
+            return { ok = true, started = true, fetching = not started.cached, url = text }
+        end
+        return { ok = false, reason = (started and started.reason) or "the download could not be started" }
+    end
+
+    -- Not a URL: treat it as a file path on this machine.
+    local copied, err = tracks.copy_file(id, text)
+    if not copied then
+        return { ok = false, reason = err or "could not copy the file" }
+    end
+    games.update(id, { url = nil })
+    M.reset_failure(id)
+    write_meta(id, tracks.music_dir(), {
+        source = "panel",
+        title  = tostring(text):match("([^/\\]+)$") or text,
+    })
+    return { ok = true, file = copied.file, source = "panel" }
 end
 
 ---Forget a remembered failure (used by tests / manual re-tries).

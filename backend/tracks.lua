@@ -8,6 +8,7 @@
 local logger     = require("logger")
 local millennium = require("millennium")
 local base64     = require("base64")
+local json       = require("json")
 
 -- Millennium ships an "fs" module; use it when present but never depend on it
 local has_fs, fs = pcall(require, "fs")
@@ -17,6 +18,9 @@ local M = {}
 ---Chunk size in BYTES per ReadTrackChunk call.
 --Must be a multiple of 3 so base64 chunks concatenate cleanly.
 M.CHUNK_SIZE = 768000 -- 750 KiB -> ~1 MiB of base64 per call
+
+---Upper bound for a track placed by the panel (upload or local file copy).
+M.MAX_UPLOAD_SIZE = 209715200 -- 200 MiB
 
 -- Ordered by preference: if a game has several formats, the first match wins.
 local SUPPORTED = {
@@ -221,6 +225,262 @@ function M.read_chunk(app_id, offset)
         eof    = (off + #data) >= track.size,
         data   = base64.encode(data),
     }, nil
+end
+
+---Read <appid>.meta.json (written after every fetch/copy/upload).
+---@return table|nil
+function M.read_meta(app_id)
+    local id = normalize_app_id(app_id)
+    if not id then
+        return nil
+    end
+    local ok, result = pcall(function()
+        local file = io.open(M.music_dir() .. "/" .. string.format("%d", id) .. ".meta.json", "r")
+        if not file then
+            return nil
+        end
+        local content = file:read("*a")
+        file:close()
+        if type(content) == "string" and content:match("%S") then
+            local ok_decode, decoded = pcall(json.decode, content)
+            if ok_decode and type(decoded) == "table" then
+                return decoded
+            end
+        end
+        return nil
+    end)
+    if ok then
+        return result
+    end
+    return nil
+end
+
+---Delete every file of one game's track (audio, meta, search-term override).
+---@return boolean true when anything was deleted
+function M.remove_track(app_id)
+    local id = normalize_app_id(app_id)
+    if not id then
+        return false
+    end
+    local dir = M.music_dir()
+    local removed = false
+    local suffixes = {}
+    for _, spec in ipairs(SUPPORTED) do
+        suffixes[#suffixes + 1] = spec.ext
+    end
+    suffixes[#suffixes + 1] = "meta.json"
+    suffixes[#suffixes + 1] = "txt"
+    for _, suffix in ipairs(suffixes) do
+        local path = dir .. "/" .. string.format("%d", id) .. "." .. suffix
+        local ok, err = pcall(os.remove, path)
+        if ok and err == true then
+            removed = true
+        end
+    end
+    return removed
+end
+
+---Validate an extension against the supported audio formats.
+---@return string|nil mime
+function M.mime_for_ext(ext)
+    if type(ext) ~= "string" then
+        return nil
+    end
+    return MIME_BY_EXT[ext:lower()]
+end
+
+---Turn the active per-game settings off while a new track is being placed
+---(the panel starts a fetch that replaces whatever this game had).
+local function clear_track_files(id)
+    local dir = M.music_dir()
+    for _, spec in ipairs(SUPPORTED) do
+        pcall(os.remove, dir .. "/" .. string.format("%d", id) .. "." .. spec.ext)
+    end
+    pcall(os.remove, dir .. "/" .. string.format("%d", id) .. ".meta.json")
+end
+
+---Write one chunk of an uploaded track (the panel sends a local file in
+---base64 pieces because the browser context cannot see file paths).
+---Writes go to <appid>.<ext>.part and are moved into place by done=true.
+---@param app_id number|string
+---@param data_b64 string base64 of this chunk
+---@param done boolean finish the upload: promote the .part file
+---@param ext string file extension (mp3, ogg, ...)
+---@param offset number byte offset into the target file
+---@return boolean ok, string|nil error
+function M.write_chunk(app_id, data_b64, done, ext, offset)
+    local id = normalize_app_id(app_id)
+    if not id then
+        return false, "invalid app id"
+    end
+    local mime = M.mime_for_ext(ext)
+    if not mime then
+        return false, "unsupported audio format (use mp3, ogg, m4a, flac, wav, opus, aac or webm)"
+    end
+    if type(data_b64) ~= "string" or #data_b64 == 0 then
+        return false, "the chunk is empty"
+    end
+    local off = tonumber(offset)
+    if not off or off ~= off or math.floor(off) ~= off or off < 0 then
+        return false, "invalid offset"
+    end
+    if off > M.MAX_UPLOAD_SIZE then
+        return false, "the file is larger than the upload limit"
+    end
+
+    local dir = M.music_dir()
+    M.ensure_music_dir()
+    local part = dir .. "/" .. string.format("%d", id) .. "." .. ext:lower() .. ".part"
+    local data = base64.decode(data_b64)
+    if #data == 0 then
+        return false, "the chunk could not be decoded"
+    end
+
+    local file, err = io.open(part, off == 0 and "wb" or "r+b")
+    if not file and off > 0 then
+        -- a resumed upload without an existing part file
+        return false, "no upload in progress for this app id"
+    end
+    if not file then
+        return false, "could not write to the music folder: " .. tostring(err or "unknown")
+    end
+    file:seek("set", off)
+    file:write(data)
+    file:close()
+
+    if done ~= true then
+        return true, nil
+    end
+
+    local size = 0
+    local check = io.open(part, "rb")
+    if check then
+        size = check:seek("end") or 0
+        check:close()
+    end
+    if size <= 0 then
+        pcall(os.remove, part)
+        return false, "the uploaded file is empty"
+    end
+    if size > M.MAX_UPLOAD_SIZE then
+        pcall(os.remove, part)
+        return false, "the file is larger than the upload limit"
+    end
+
+    clear_track_files(id)
+    local final = dir .. "/" .. string.format("%d", id) .. "." .. ext:lower()
+    local ok_move, err_move = os.rename(part, final)
+    if not ok_move then
+        -- rename can fail across filesystems; fall back to a copy
+        local ok_copy = pcall(function()
+            local input = io.open(part, "rb")
+            local output = io.open(final, "wb")
+            if not input or not output then
+                error("could not move the uploaded file")
+            end
+            while true do
+                local block = input:read(1048576)
+                if not block or #block == 0 then
+                    break
+                end
+                output:write(block)
+            end
+            input:close()
+            output:close()
+        end)
+        pcall(os.remove, part)
+        if not ok_copy then
+            return false, "could not store the file: " .. tostring(err_move or "unknown")
+        end
+    end
+    pcall(function()
+        local file = io.open(dir .. "/" .. string.format("%d", id) .. ".meta.json", "w")
+        if file then
+            file:write(json.encode({ source = "panel", title = string.format("%d", id) .. "." .. ext:lower(), fetched_at = os.time() }))
+            file:close()
+        end
+    end)
+    return true, nil
+end
+
+---Copy a local file into the music folder as this game's track.
+---@param app_id number|string
+---@param source_path string absolute path of an audio file on this machine
+---@return table|nil {file}, string|nil error
+function M.copy_file(app_id, source_path)
+    local id = normalize_app_id(app_id)
+    if not id then
+        return nil, "invalid app id"
+    end
+    if type(source_path) ~= "string" or not source_path:match("%S") then
+        return nil, "no file path given"
+    end
+    local name = basename(source_path)
+    local ext = name:match("%.(%w+)$")
+    local mime = M.mime_for_ext(ext)
+    if not mime then
+        return nil, "unsupported audio format (use mp3, ogg, m4a, flac, wav, opus, aac or webm)"
+    end
+
+    local input, err = io.open(source_path, "rb")
+    if not input then
+        return nil, "could not open the file: " .. tostring(err or "not found")
+    end
+    local size = input:seek("end") or 0
+    input:seek("set", 0)
+    if size <= 0 then
+        input:close()
+        return nil, "the file is empty"
+    end
+    if size > M.MAX_UPLOAD_SIZE then
+        input:close()
+        return nil, "the file is larger than the copy limit"
+    end
+
+    M.ensure_music_dir()
+    local ext_lower = ext:lower()
+    local part = M.music_dir() .. "/" .. string.format("%d", id) .. "." .. ext_lower .. ".part"
+    local output, werr = io.open(part, "wb")
+    if not output then
+        input:close()
+        return nil, "could not write to the music folder: " .. tostring(werr or "unknown")
+    end
+    while true do
+        local block = input:read(1048576)
+        if not block or #block == 0 then
+            break
+        end
+        output:write(block)
+    end
+    input:close()
+    output:close()
+
+    clear_track_files(id)
+    local final = M.music_dir() .. "/" .. string.format("%d", id) .. "." .. ext_lower
+    local ok_move, err_move = os.rename(part, final)
+    if not ok_move then
+        local ok_copy = pcall(function()
+            local src = io.open(part, "rb")
+            local dst = io.open(final, "wb")
+            if not src or not dst then
+                error("could not move the file")
+            end
+            while true do
+                local block = src:read(1048576)
+                if not block or #block == 0 then
+                    break
+                end
+                dst:write(block)
+            end
+            src:close()
+            dst:close()
+        end)
+        pcall(os.remove, part)
+        if not ok_copy then
+            return nil, "could not store the file: " .. tostring(err_move or "unknown")
+        end
+    end
+    return { file = string.format("%d", id) .. "." .. ext_lower }, nil
 end
 
 return M

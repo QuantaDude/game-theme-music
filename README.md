@@ -6,9 +6,9 @@ theme fades out with the same fade a library leave has; the new game's theme
 fades in once it is silent.
 
 **No files to hunt down:** when a selected game has no local track yet, the
-plugin can search YouTube via `yt-dlp` for `<game> main menu theme` (primary)
-or fall back to [downloads.khinsider.com](https://downloads.khinsider.com)
-soundtracks, and download the theme automatically. Downloads run **in the
+plugin can search YouTube via `yt-dlp` for `<game> main menu theme`,
+download the theme automatically, or play exactly the track you picked for a
+game - a pasted link or an audio file from your disk, per game. Downloads run **in the
 background** while you keep browsing - the theme starts as soon as it lands,
 and a small status note in the bottom-left corner of the library shows what
 is happening (including *why* a fetch failed). Downloaded files are cached -
@@ -22,13 +22,11 @@ Built for the [Millennium](https://steambrew.app) Steam client modding framework
 > Millennium never exposed. **v1.2.0 fixes it** - replace the plugin folder
 > and fully restart Steam.
 >
-> **Updating from v1.2.x?** v1.2.x tried khinsider *first*, which nowadays
-> often rejects non-browser clients with a Cloudflare challenge, so auto-fetch
-> could silently fail. **v1.3.0** puts yt-dlp first (as originally intended),
-> finds yt-dlp in `~/.local/bin` and via `python -m yt_dlp` even when they are
-> not on Steam's PATH, falls back to khinsider when a download fails, resolves
-> unknown game names from the Steam store API, and shows fetch progress and
-> failures on screen.
+> **Updating from v1.2.x or older?** v1.2.x used a second download source
+> *first*, which nowadays often rejects non-browser clients with a Cloudflare
+> challenge, so auto-fetch could silently fail. That source is removed
+> entirely; yt-dlp is the one source now, and the plugin brings its own - see
+> [Bundled tools](#bundled-tools).
 >
 > **Updating from v1.3.x?** v1.3.x needed a `yt-dlp` that Millennium's backend
 > could actually run, which is not the one installed for your user or
@@ -52,6 +50,23 @@ Built for the [Millennium](https://steambrew.app) Steam client modding framework
 > mute) could still make it stop the old theme mid-fade. Replace the plugin
 > folder and fully restart Steam; your settings, music and the bundled tools
 > are kept.
+>
+> **Updating from v1.4.2?** **v1.5.0** adds per-game control: set one game's
+> theme from a link or an audio file (copied into the music folder), turn a
+> single game's music off, and remove a game's theme again, all in the new
+> *Per-game themes* section of the settings panel. The old fallback download
+> source is gone; yt-dlp is the only source. Replace the plugin folder and
+> fully restart Steam; your settings, music, per-game settings and the
+> bundled tools are kept.
+>
+> **Updating from v1.5.0?** **v1.6.0** pauses the theme with the window:
+> minimized (or closed) it fades out and pauses, back on screen it fades in
+> where it left off. In the panel, the per-game fields now live inside the
+> *Theme tracks* section, the plain detected-tracks column below it is gone
+> (the per-game rows show the same and more), and the floating *Theme music*
+> toggle on game pages is removed - the per-game on/off lives in the settings
+> panel. Replace the plugin folder and fully restart Steam; your settings,
+> music, per-game settings and the bundled tools are kept.
 
 ## Requirements
 
@@ -102,10 +117,10 @@ is enabled (default), the plugin searches for the theme once per game:
 1. **yt-dlp (YouTube)** - searches YouTube for `<game name> main menu theme`
    and saves the top result as audio. The download runs as a detached
    background process, so the plugin stays responsive even for slow fetches.
-2. **khinsider.com (fallback)** - used when no yt-dlp is available (neither
-   the bundled nor a system one) or it found nothing: it searches for the game name, picks the album whose title best
-   matches the game, and downloads its menu/title theme (preferring a track
-   named *Menu Theme / Title Theme / Main Theme*, falling back to track 1).
+2. **A link you set yourself** - the *Per-game themes* section of the
+   settings panel can pin one game's theme to an exact URL (a YouTube video
+   or any direct audio link); yt-dlp then downloads that link instead of
+   searching.
 
 If the game's display name could not be read from Steam's library data, the
 backend asks the public Steam store API for it before searching. You can
@@ -130,7 +145,9 @@ While a download is running you will see a small status note in the
 bottom-left corner of the library (searching / theme ready / failure reason).
 Since v1.4.1 the same note follows the bundled yt-dlp / ffmpeg download and
 update at a Steam start, and says how it ended - see
-[Bundled tools](#bundled-tools).
+[Bundled tools](#bundled-tools). Since v1.6.0 the theme also follows the
+window: minimize Steam (or close the watched window) and it fades out and
+pauses; bring the window back on screen and it fades in where it left off.
 and the plugin stays fully usable. If the download outlives the game
 selection, the theme simply starts the next time you select that game.
 
@@ -140,11 +157,11 @@ Useful knobs (Steam Settings > Millennium > Game Theme Music):
 |-----------------------|-----------|------------------------------------------------|
 | Fetch missing themes  | on        | Master switch for auto-download                |
 | yt-dlp (primary)      | on        | Use the YouTube source                         |
-| khinsider.com         | on        | Use the khinsider fallback source              |
 | yt-dlp command        | `yt-dlp`  | Optional override: name or full path of your own yt-dlp; `yt-dlp` = bundled copy |
 | Manage tools automatically | on        | Download a standalone yt-dlp and use it first    |
 | Update yt-dlp at startup | on        | Run `yt-dlp -U` at every Steam start              |
 | Download ffmpeg          | on        | Fetch ffmpeg for mp3 and pass it to yt-dlp        |
+| Per-game themes         | per game  | Link, file, on/off and removal for single games - see below |
 
 ### Installing yt-dlp
 
@@ -252,6 +269,29 @@ useful when the Steam name and the OST name don't match
 personal use with games you own, exactly like ripping your own copy - please
 respect the sites and rights holders, and disable it if in doubt.
 
+### Per-game themes
+
+Steam Settings > Millennium > Game Theme Music has a *Per-game themes*
+section. Pick a game (leave the field empty for the one selected in your
+library), then:
+
+- **Theme from a link or path** - paste a YouTube or direct audio link and
+  press *Set*: the link is remembered for that game (in the plugin's
+  `games.json`) and downloaded with yt-dlp right away, replacing whatever the
+  game had. Pasting the full path of a file on this PC (for example
+  `/home/you/theme.mp3` or `C:\music\theme.mp3`) copies that file into
+  the music folder at once.
+- **Theme from a file** - pick an audio file with the file browser; it is
+  read in the settings window, sent to the backend and copied into the music
+  folder as `<appid>.<ext>`. If the file picker does not open in your
+  client, paste the file's full path into the link field instead.
+- **Theme music** - turn one game's music off. While it is off, selecting
+  that game stays silent: no theme, no auto-fetch, and the note says why.
+- the list under the fields shows every game with a theme or per-game
+  settings, each with its own on/off checkbox and a *Remove* button (deletes
+  its track and its override). It replaces the old plain detected-tracks
+  column: same files, plus everything per-game.
+
 ## Features
 
 - **Console-style loop** - fades in, loops while selected, fades out on
@@ -284,8 +324,7 @@ All keys are optional - missing or invalid values fall back to safe defaults.
 | `hotkey`            | `Ctrl+Alt+M` | Mute/unmute hotkey (`Ctrl`, `Alt`, `Shift`, `Win` + key) |
 | `debug`             | `false`      | Verbose logging in the Steam console                 |
 | `autoFetch`         | `true`       | Search + download a missing theme automatically     |
-| `fetchFromKhinsider`| `true`       | Use downloads.khinsider.com (fallback source)          |
-| `fetchWithYtdlp`    | `true`       | Use yt-dlp / YouTube (primary source)                |
+| `fetchWithYtdlp`    | `true`       | Use yt-dlp / YouTube (the one source)                |
 | `ytdlpCommand`      | `yt-dlp`     | yt-dlp binary name or full path                      |
 | `manageTools`      | `true`       | Download a standalone yt-dlp into `<config>/bin` and use it first |
 | `ytdlpAutoUpdate`   | `true`       | Run `yt-dlp -U` at every Steam start                 |
@@ -327,10 +366,6 @@ All keys are optional - missing or invalid values fall back to safe defaults.
 - **yt-dlp warns about a JavaScript runtime (deno)?** Recent yt-dlp versions
   prefer having `deno` installed for some YouTube streams. Downloads usually
   work anyway; install deno only if they don't.
-- **khinsider serves "Just a moment..." / Cloudflare?** The site sometimes
-  challenges non-browser clients. The plugin detects this and reports it;
-  with yt-dlp installed you will not notice, since YouTube is the primary
-  source.
 - **Autoplay blocked notice in the log?** Some client builds require one user
   interaction before audio may start; click anything once and the theme starts.
 - **Where are the logs?** Linux: `~/.local/state/millennium/logs/millennium.log`.
@@ -355,10 +390,12 @@ bundled `yt-dlp` / `ffmpeg` in Millennium's `bin` folder. Restart Steam.
 
 The Lua backend serves the audio from disk in base64 chunks over Millennium's
 RPC bridge. For auto-fetch it starts `yt-dlp` as a detached helper process
-(its completion is detected via an exit-marker file) and talks to khinsider
-through Millennium's `http` module (`http.download` streams big files
-straight to disk) inside a background worker; unknown game names are
-resolved through the Steam store API. The frontend polls the job status
+(its completion is detected via an exit-marker file); unknown game names are
+resolved through the Steam store API. A per-game link set in the panel is
+downloaded by the same yt-dlp job, used verbatim instead of a search term,
+and a file picked in the panel travels the other way: the settings window
+reads it, sends it in base64 chunks over the RPC bridge, and the backend
+writes it into the music folder. The frontend polls the job status
 every few seconds until the track is ready, and mirrors the state onto the
 on-screen status note. The bundled `yt-dlp` / `ffmpeg` are kept current by a
 detached helper script (`.tools.sh` / `.tools.bat`) started at plugin load: it
